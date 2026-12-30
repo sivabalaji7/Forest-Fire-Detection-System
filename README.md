@@ -1,29 +1,49 @@
 # Forest Guard
 
-Real-time forest fire and smoke monitoring with ESP32 sensors, a FastAPI guard alert bridge, Firebase RTDB/FCM, and an Android Tourist Mode app.
+**Forest Guard** is an end-to-end forest fire detection and alert system built to spot early fire hazards and warn forest guards before a small flare-up spreads.
 
-## Repository Layout
+> Built for **EcoSpark**, the IoT club hackathon at Anurag University — **2nd Place**.
 
-- `hardware/firmware/` — ESP32 Arduino sketch for fire, smoke, and environmental sensing
-- `hardware/bridge/` — `bridge.py`, `alert_dispatcher.py`, and `sim_test.py`
-- `android/` — Android client (`MainActivity`, `ForestGuardMessagingService.kt`, Tourist Mode, and Gradle project)
+---
 
-## Dependencies
+## How It Works (The Real-World Setup)
 
-- **Python:** `fastapi`, `uvicorn`, `pyserial`, `firebase-admin`
-- **Environment variables:** `FIREBASE_CRED_PATH`, `FIREBASE_DB_URL` (keep service account JSONs and runtime logs out of Git)
+Instead of relying on manual patrols alone, the system splits the work across three places:
 
-## Workflow
+1. **In the Forest (Sensor Node)**  
+   A compact, self-contained sensor module (ESP32 + temperature & smoke sensors) is placed in the forest zone to continuously monitor heat and smoke levels.
 
-### 1. Setting It Up
-- Mount the **ESP32**, **fire sensor**, and **smoke sensor** on a breadboard.
-- Wire sensor power, ground, and signal lines according to the pin definitions in `hardware/firmware/`.
-- Connect the ESP32 to your PC over USB and note the assigned serial port (for example, `COM5`).
+2. **In the Guard’s Office (Base Server)**  
+   A local server system receives the live telemetry from the sensor node, watches it around the clock, and checks for abnormal spikes in temperature or smoke.
 
-### 2. Linking It
-- Open the sketch from `hardware/firmware/` in **Arduino IDE**, select your ESP32 board and port, and flash the firmware.
-- Verify the serial monitor is closed before starting the bridge so the COM port is not locked.
-- From `hardware/bridge/`, configure `FIREBASE_CRED_PATH` and `FIREBASE_DB_URL`, then start the bridge with Uvicorn:
-  ```bash
-  uvicorn bridge:app --host 0.0.0.0 --port 8000
-For detailed setup pin to pin visit my article on hashnode.
+3. **On the Guard’s Phone (Alert App)**  
+   The moment a hazard threshold is crossed, the system immediately pushes an alert to the guard’s Android phone so they can respond right away—while also keeping **Tourist Mode** available to show visitors normal status or emergency warnings.
+
+---
+
+## Prototype Implementation
+
+For the hackathon prototype, we connected the full loop end to end:
+
+* **Hardware Node:** ESP32 with a DHT11 temperature sensor and an MQ smoke sensor wired on a breadboard.
+* **Server Bridge:** A Python + FastAPI service reading live sensor data over USB serial and checking alert conditions.
+* **Cloud & Messaging:** Firebase Realtime Database for live telemetry and Firebase Cloud Messaging (FCM) for instant push notifications.
+* **Mobile App:** An Android app displaying live status, guard alerts, and Tourist Mode.
+
+*(In a full outdoor deployment, the USB connection between the forest node and the guard’s office would be replaced by long-range wireless communication such as LoRa or cellular/Wi-Fi.)*
+
+---
+
+## Repository Structure
+
+* `hardware/firmware/` — ESP32 Arduino sketch for reading sensors and outputting telemetry
+* `hardware/bridge/` — Python/FastAPI serial bridge, Firebase sync, and alert dispatcher (plus `sim_test.py` for testing alerts without hardware)
+* `Android/` — Android app for live monitoring, FCM guard alerts, and Tourist Mode
+
+---
+
+## Full Technical Build Guide
+
+For the step-by-step wiring, flashing, Firebase configuration, and Android setup instructions, check out the full write-up on Hashnode:
+
+**[Building Forest Guard: From Breadboard Wiring to Guard Alerts and Tourist Mode](https://sivabalaji.hashnode.dev/building-forest-guard-from-breadboard-wiring-to-guard-alerts-and-tourist-mode)**

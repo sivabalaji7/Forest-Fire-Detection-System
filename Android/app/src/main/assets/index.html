@@ -1,0 +1,461 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#070D0A" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <title>Forest Guard — Offline Field Console</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <!-- Launch Splash Screen (1s slow pull-out animation on themed forest green) -->
+  <div class="splash-screen" id="splash-screen" aria-hidden="true">
+    <img class="splash-img" src="splash.jpg" alt="" decoding="sync" />
+  </div>
+
+  <!-- Subtle SVG film-grain overlay to kill digital banding -->
+  <svg class="grain-overlay" aria-hidden="true" width="0" height="0">
+    <filter id="fg-noise">
+      <feTurbulence type="fractalNoise" baseFrequency="0.82" numOctaves="3" stitchTiles="stitch" />
+      <feColorMatrix type="saturate" values="0" />
+    </filter>
+    <rect width="100%" height="100%" filter="url(#fg-noise)" />
+  </svg>
+  <div class="grain-layer" aria-hidden="true"></div>
+
+  <div class="app-shell">
+    <!-- Clean Minimal Top Bar (zero overlap on narrow phones) -->
+    <header class="top-bar">
+      <div class="brand-group">
+        <div class="brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none">
+            <path d="M12 2.5L4.5 14h4.2L6.2 21.5h11.6L15.3 14h4.2L12 2.5z" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" />
+            <circle cx="12" cy="11.5" r="1.4" fill="currentColor" />
+          </svg>
+        </div>
+        <span class="brand-name" id="brand-name">FOREST GUARD</span>
+      </div>
+
+      <div class="status-group guard-only">
+        <span class="dot-live-wrap" title="Offline mesh active" aria-label="Offline mesh active">
+          <span class="dot-live"></span>
+        </span>
+        <button class="icon-btn" id="btn-sound" type="button" title="Toggle alert audio" aria-label="Toggle alert audio">
+          <svg id="icon-sound-on" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M11 5L6 9H2v6h4l5 4V5z" />
+            <path d="M15.54 8.46a5 5 0 0 1 0 7.07" />
+          </svg>
+          <svg id="icon-sound-off" class="hidden" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M11 5L6 9H2v6h4l5 4V5z" />
+            <line x1="23" y1="9" x2="17" y2="15" />
+            <line x1="17" y1="9" x2="23" y2="15" />
+          </svg>
+        </button>
+        <button class="demo-chip" id="btn-open-demo" type="button" title="Open alert simulator">SIM</button>
+      </div>
+    </header>
+
+    <!-- Live Single-Sensor Telemetry Bar (updates continuously from nodes/S-07 without firing alerts) -->
+    <div class="top-live-bar guard-only" id="top-live-bar" aria-live="polite">
+      <span class="tlb-node" id="tlb-node">S-07</span>
+      <span class="tlb-sep">·</span>
+      <span class="tlb-item" id="tlb-temp">30.8°C</span>
+      <span class="tlb-sep">·</span>
+      <span class="tlb-item" id="tlb-hum">44%</span>
+      <span class="tlb-sep">·</span>
+      <span class="tlb-item" id="tlb-smoke">22 ppm</span>
+      <span class="tlb-status" id="tlb-status">OK</span>
+    </div>
+
+    <!-- Incoming Alert Banner (slides in dynamically) -->
+    <section class="alert-banner hidden" id="alert-banner" role="alert" aria-live="assertive">
+      <div class="alert-banner-accent"></div>
+      <div class="alert-banner-main">
+        <div class="alert-banner-top">
+          <span class="alert-sev-badge" id="alert-sev-badge">CRITICAL</span>
+          <span class="alert-time" id="alert-time">JUST NOW</span>
+        </div>
+        <div class="alert-title-row">
+          <span class="alert-sensor-id" id="alert-sensor-id">S-07</span>
+          <span class="alert-type-text" id="alert-type-text">WILDFIRE · SMOKE SPIKE</span>
+        </div>
+        <div class="alert-sub" id="alert-sub">East Ridge · 2.4 km NE · Est. 29 min on foot</div>
+      </div>
+      <div class="alert-banner-actions">
+        <button class="btn-banner btn-banner-primary" id="btn-banner-route" type="button">ROUTE</button>
+        <button class="btn-banner btn-banner-ghost" id="btn-banner-ack" type="button">ACK</button>
+      </div>
+    </section>
+
+    <!-- Main View Stack -->
+    <main class="viewport">
+      <!-- VIEW 1: GPU-ACCELERATED SINGLE-CANVAS INTERACTIVE FOREST MAP -->
+      <section class="view view-map active" id="view-map" aria-label="Offline forest sensor map">
+        <div class="map-stage" id="map-stage">
+          <canvas id="map-canvas" aria-label="Interactive topographic forest map with 8 trail routes, Forest River, Emerald Lake, Forest Campground, and 12 sensors"></canvas>
+        </div>
+
+        <!-- Minimal Floating Map HUD -->
+        <div class="map-hud-top">
+          <div class="hud-pill guard-only" id="hud-alert-chip">
+            <span class="hud-val" id="hud-nodes">12</span>
+            <span class="hud-sep">·</span>
+            <span class="hud-val" id="hud-alerts">0!</span>
+          </div>
+          <div class="hud-pill">
+            <span class="hud-val" id="hud-zoom">1.0×</span>
+          </div>
+          <div class="hud-pill hidden guard-only" id="hud-route-chip">
+            <span class="hud-val hud-val-route" id="hud-route-val">2.4 km · 29m</span>
+          </div>
+        </div>
+
+        <!-- Compact Trail Route Filter Chips -->
+        <div class="trail-filter-bar" id="trail-filter-bar" role="toolbar" aria-label="Filter trail routes">
+          <button class="trail-chip active" data-route="all" type="button">All</button>
+          <button class="trail-chip" data-route="east-ridge" type="button">
+            <i class="tc-dot" style="background:#38BDF8"></i>East Ridge
+          </button>
+          <button class="trail-chip" data-route="canopy-loop" type="button">
+            <i class="tc-dot" style="background:#F97316"></i>Canopy
+          </button>
+          <button class="trail-chip" data-route="pine-hollow" type="button">
+            <i class="tc-dot" style="background:#EF4444"></i>Pine Hollow
+          </button>
+          <button class="trail-chip" data-route="river-bend" type="button">
+            <i class="tc-dot" style="background:#EAB308"></i>River Bend
+          </button>
+          <button class="trail-chip" data-route="old-oak" type="button">
+            <i class="tc-dot" style="background:#A855F7"></i>Old Oak
+          </button>
+          <button class="trail-chip" data-route="north-summit" type="button">
+            <i class="tc-dot" style="background:#22D3EE"></i>N. Summit
+          </button>
+          <button class="trail-chip" data-route="emerald-loop" type="button">
+            <i class="tc-dot" style="background:#10B981"></i>Emerald
+          </button>
+          <button class="trail-chip" data-route="south-gorge" type="button">
+            <i class="tc-dot" style="background:#F43F5E"></i>S. Gorge
+          </button>
+        </div>
+
+        <!-- Floating Map Controls (right edge) -->
+        <div class="map-controls">
+          <button class="map-btn" id="btn-zoom-in" type="button" title="Zoom in" aria-label="Zoom in">+</button>
+          <button class="map-btn" id="btn-zoom-out" type="button" title="Zoom out" aria-label="Zoom out">−</button>
+          <button class="map-btn" id="btn-recenter" type="button" title="Reset view" aria-label="Reset map view">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+              <circle cx="12" cy="12" r="4" />
+              <path d="M12 2v4M12 18v4M2 12h4M18 12h4" />
+            </svg>
+          </button>
+          <button class="map-btn active guard-only" id="btn-toggle-mesh" type="button" title="Toggle mesh network lines" aria-label="Toggle mesh links">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+              <circle cx="5" cy="6" r="2.2" />
+              <circle cx="19" cy="7" r="2.2" />
+              <circle cx="12" cy="18" r="2.2" />
+              <path d="M7 6.3l9.8.5M6.2 7.8l4.7 8.4M17.8 8.8l-4.6 7.5" />
+            </svg>
+          </button>
+        </div>
+
+        <!-- Dynamic Map Scale Bar (updates actively while zooming) -->
+        <div class="map-scale-bar" id="map-scale-bar" aria-hidden="true">
+          <span class="scale-label" id="scale-label">500 m</span>
+          <div class="scale-track" id="scale-track"></div>
+        </div>
+
+        <!-- Interactive Minimap Overview (shown when zoomed in) -->
+        <div class="map-minimap hidden" id="map-minimap" title="Tap or drag to navigate the full map" aria-label="Full map overview">
+          <svg viewBox="0 0 2400 2000" preserveAspectRatio="xMidYMid meet" aria-hidden="true">
+            <rect width="2400" height="2000" fill="#0F1F12" />
+            <path d="M -40,1820 C 120,1695 255,1510 380,1345 C 485,1210 565,1210 650,1152 C 730,1098 830,1115 945,1142 C 1055,1168 1170,1165 1265,1080 C 1330,1020 1360,940 1402,850 C 1445,758 1525,692 1655,658 C 1785,625 1895,525 2045,380 C 2165,265 2295,145 2440,25" fill="none" stroke="#3574A1" stroke-width="38" />
+            <path d="M 305,785 C 345,735 455,725 510,775 C 555,818 545,895 485,930 C 425,965 335,945 295,888 C 265,845 275,820 305,785 Z" fill="#2A6590" />
+            <g id="minimap-trails"></g>
+            <rect id="minimap-viewport" x="0" y="0" width="2400" height="2000" fill="rgba(56, 189, 248, 0.16)" stroke="#38BDF8" stroke-width="34" rx="28" />
+          </svg>
+        </div>
+
+        <!-- Compass Rose -->
+        <div class="compass-badge" aria-hidden="true">
+          <span class="compass-n">N</span>
+          <svg viewBox="0 0 24 24" fill="none">
+            <path d="M12 3l3 9-3-2-3 2 3-9z" fill="#FF6B4A" />
+            <path d="M12 21l-3-9 3 2 3-2-3 9z" fill="rgba(220,235,226,0.45)" />
+          </svg>
+        </div>
+
+        <!-- Map Legend (bottom-left above sheet) -->
+        <div class="map-legend guard-only">
+          <span class="legend-item"><i class="lg-dot lg-ok"></i>OK</span>
+          <span class="legend-item"><i class="lg-dot lg-warn"></i>WARN</span>
+          <span class="legend-item"><i class="lg-dot lg-alert"></i>ALERT</span>
+          <span class="legend-item"><i class="lg-line"></i>PATH</span>
+        </div>
+
+        <!-- Bottom Inspector Sheet (shows selected sensor, selected trail route, or idle state) -->
+        <aside class="inspector-sheet" id="inspector-sheet" aria-label="Sensor and trail details">
+          <div class="sheet-handle-row" id="sheet-toggle">
+            <span class="sheet-handle"></span>
+          </div>
+
+          <!-- Tourist Mode: I'm Lost SOS Panel -->
+          <div class="tourist-lost-panel tourist-only" id="tourist-lost-panel">
+            <div class="lost-status-card hidden" id="lost-status-card" aria-live="polite">
+              <div class="lost-status-head">
+                <span class="lost-status-badge" id="lost-status-badge">LOST · ACTIVE</span>
+                <span class="lost-status-time" id="lost-status-time">—</span>
+              </div>
+              <div class="lost-status-coords" id="lost-status-coords">GPS unavailable</div>
+            </div>
+            <div class="lost-actions">
+              <button class="btn-lost-sos" id="btn-im-lost" type="button">I'm Lost</button>
+              <button class="btn-lost-clear hidden" id="btn-mark-found" type="button">Mark Found / Clear</button>
+            </div>
+          </div>
+
+          <!-- Empty/Default idle state -->
+          <div class="sheet-idle" id="sheet-idle">
+            <div class="sheet-idle-left">
+              <span class="sheet-kicker" id="sheet-idle-kicker">BASE-01 · 8 TRAILS</span>
+              <h2 class="sheet-idle-title" id="sheet-idle-title">Forest Campground</h2>
+            </div>
+            <button class="btn-secondary-sm guard-only" id="btn-idle-sim" type="button">Test</button>
+          </div>
+
+          <!-- Selected Trail Route Detail state -->
+          <div class="sheet-route hidden" id="sheet-route">
+            <div class="sheet-head">
+              <div class="sheet-head-left">
+                <div class="sensor-id-row">
+                  <span class="route-color-pill" id="rdetail-swatch"></span>
+                  <span class="sensor-status-tag" id="rdetail-diff">MODERATE</span>
+                  <span class="route-stat-chip" id="rdetail-km">3.2 km</span>
+                  <span class="route-stat-chip" id="rdetail-elev">+295m</span>
+                </div>
+                <h2 class="sensor-name" id="rdetail-name">East Ridge Trail</h2>
+                <div class="route-desc" id="rdetail-desc">Scenic ridge trail climbing past S-03 and S-08 up to Scenic Lookout (S-07).</div>
+              </div>
+              <button class="sheet-close-btn" id="btn-close-route" type="button" aria-label="Close trail info">✕</button>
+            </div>
+            <div class="route-sensors-row guard-only">
+              <span class="route-kicker">SENSORS ALONG THIS TRAIL</span>
+              <div class="route-sensor-pills" id="rdetail-sensors"></div>
+            </div>
+          </div>
+
+          <!-- Selected Sensor Detail state -->
+          <div class="sheet-detail hidden" id="sheet-detail">
+            <div class="sheet-head">
+              <div class="sheet-head-left">
+                <div class="sensor-id-row">
+                  <span class="sensor-id-pill" id="detail-id">S-07</span>
+                  <span class="sensor-status-tag" id="detail-status">NORMAL</span>
+                </div>
+                <h2 class="sensor-name" id="detail-zone">Scenic Lookout Peak</h2>
+                <div class="sensor-coords" id="detail-coords">22.4648°N · 78.3662°E · Elev 942m</div>
+              </div>
+              <button class="sheet-close-btn" id="btn-close-detail" type="button" aria-label="Close inspector">✕</button>
+            </div>
+
+            <!-- Telemetry Grid -->
+            <div class="telemetry-grid">
+              <div class="tele-cell">
+                <span class="tele-label">TEMP</span>
+                <span class="tele-value" id="tele-temp">28.4°C</span>
+              </div>
+              <div class="tele-cell">
+                <span class="tele-label">HUMIDITY</span>
+                <span class="tele-value" id="tele-hum">58%</span>
+              </div>
+              <div class="tele-cell">
+                <span class="tele-label">SMOKE</span>
+                <span class="tele-value" id="tele-smoke">18 ppm</span>
+              </div>
+              <div class="tele-cell">
+                <span class="tele-label">WIND</span>
+                <span class="tele-value" id="tele-wind">12 NE</span>
+              </div>
+              <div class="tele-cell">
+                <span class="tele-label">SOIL</span>
+                <span class="tele-value" id="tele-soil">41%</span>
+              </div>
+              <div class="tele-cell">
+                <span class="tele-label">BATTERY</span>
+                <span class="tele-value" id="tele-batt">87%</span>
+              </div>
+            </div>
+
+            <!-- Mesh Hop & Route Info -->
+            <div class="route-strip" id="route-strip">
+              <div class="route-strip-info">
+                <span class="route-kicker" id="route-kicker">TRAIL ROUTE FROM BASE-01</span>
+                <span class="route-metrics" id="route-metrics">2.4 km · 29 min · Bearing 54° NE</span>
+                <span class="route-hops" id="route-hops">Mesh: S-07 → S-04 → BASE-01</span>
+              </div>
+              <div class="route-strip-actions">
+                <button class="btn-primary-sm" id="btn-route-sensor" type="button">Highlight Way</button>
+                <button class="btn-ghost-sm hidden" id="btn-clear-route" type="button">Clear</button>
+              </div>
+            </div>
+          </div>
+        </aside>
+      </section>
+
+      <!-- VIEW 2: ALERTS LOG -->
+      <section class="view view-alerts" id="view-alerts" aria-label="Alert history">
+        <div class="panel-header">
+          <div>
+            <span class="panel-kicker">INCOMING SMS &amp; MESH LOG</span>
+            <h1 class="panel-title">Field Alerts</h1>
+          </div>
+          <button class="btn-ghost-sm" id="btn-clear-alerts" type="button">Clear All</button>
+        </div>
+
+        <div class="alerts-list" id="alerts-list">
+          <div class="empty-state" id="alerts-empty">
+            <div class="empty-icon" aria-hidden="true">◎</div>
+            <p class="empty-title">No active alerts</p>
+            <p class="empty-sub">Sensor alerts relayed from the office laptop via SMS or local mesh will appear here instantly.</p>
+            <button class="btn-primary-sm" id="btn-empty-sim" type="button">Simulate Incoming Alert</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- VIEW 3: MESH NETWORK & SYSTEM -->
+      <section class="view view-mesh" id="view-mesh" aria-label="Mesh network status">
+        <div class="panel-header">
+          <div>
+            <span class="panel-kicker">ZERO-INTERNET ARCHITECTURE</span>
+            <h1 class="panel-title">Mesh Network</h1>
+          </div>
+          <span class="pill-offline"><span class="dot-live"></span><span>LOCAL</span></span>
+        </div>
+
+        <!-- Link Topology Summary -->
+        <div class="arch-flow">
+          <div class="arch-node">
+            <span class="arch-tag">FIELD</span>
+            <strong>12 Sensors</strong>
+            <small>LoRa / Mesh</small>
+          </div>
+          <span class="arch-arrow" aria-hidden="true">→</span>
+          <div class="arch-node">
+            <span class="arch-tag">OFFICE</span>
+            <strong>Base System</strong>
+            <small>Laptop Relay</small>
+          </div>
+          <span class="arch-arrow" aria-hidden="true">→</span>
+          <div class="arch-node arch-node-active">
+            <span class="arch-tag">GUARD</span>
+            <strong>This Phone</strong>
+            <small>SMS / WebView</small>
+          </div>
+        </div>
+
+        <!-- Sensor Roster -->
+        <div class="roster-header">
+          <span class="panel-kicker">SENSOR ROSTER (TAP TO LOCATE)</span>
+        </div>
+        <div class="sensor-roster" id="sensor-roster"></div>
+      </section>
+    </main>
+
+    <!-- Bottom Navigation Dock (always visible; shows Switch in both modes) -->
+    <nav class="bottom-nav" id="bottom-nav" aria-label="Main navigation">
+      <button class="nav-tab active" data-view="view-map" type="button">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round">
+          <path d="M9 18l-6 3V6l6-3 6 3 6-3v15l-6 3-6-3z" />
+          <path d="M9 3v15M15 6v15" />
+        </svg>
+        <span>Map</span>
+      </button>
+      <button class="nav-tab guard-only" data-view="view-alerts" type="button">
+        <span class="nav-badge hidden" id="nav-alert-badge">0</span>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round">
+          <path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9" />
+          <path d="M13.73 21a2 2 0 0 1-3.46 0" />
+        </svg>
+        <span>Alerts</span>
+      </button>
+      <button class="nav-tab guard-only" data-view="view-mesh" type="button">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
+          <circle cx="12" cy="12" r="2.2" />
+          <circle cx="5" cy="6" r="1.8" />
+          <circle cx="19" cy="6" r="1.8" />
+          <circle cx="5" cy="18" r="1.8" />
+          <circle cx="19" cy="18" r="1.8" />
+          <path d="M6.6 7.3l3.6 3M17.4 7.3l-3.6 3M6.6 16.7l3.6-3M17.4 16.7l-3.6-3" />
+        </svg>
+        <span>Mesh</span>
+      </button>
+      <button class="nav-tab nav-tab-switch" id="btn-switch-mode" type="button" title="Switch between Guard Mode and Tourist Mode" aria-label="Switch mode">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M16 3l4 4-4 4" />
+          <path d="M20 7H4" />
+          <path d="M8 21l-4-4 4-4" />
+          <path d="M4 17h16" />
+        </svg>
+        <span id="switch-tab-label">Tourist</span>
+      </button>
+    </nav>
+  </div>
+
+  <!-- Hackathon Demo / SMS Bridge Simulator Modal -->
+  <div class="modal-backdrop hidden" id="demo-modal" role="dialog" aria-modal="true" aria-labelledby="demo-modal-title">
+    <div class="modal-card">
+      <div class="modal-head">
+        <div>
+          <span class="panel-kicker">HACKATHON DEMO BRIDGE</span>
+          <h2 class="modal-title" id="demo-modal-title">Simulate Incoming Alert</h2>
+        </div>
+        <button class="sheet-close-btn" id="btn-close-demo" type="button" aria-label="Close simulator">✕</button>
+      </div>
+
+      <p class="modal-desc">
+        Trigger an alert just like an SMS relayed from the office laptop system. The sensor ID glows, mesh hops light up, and the shortest forest trail route is calculated offline.
+      </p>
+
+      <div class="preset-grid">
+        <button class="preset-btn preset-crit" data-preset="fire-s07" type="button">
+          <span class="preset-top"><strong>S-07</strong><em>CRITICAL</em></span>
+          <span>Wildfire / Smoke · Scenic Lookout</span>
+        </button>
+        <button class="preset-btn preset-warn" data-preset="heat-s11" type="button">
+          <span class="preset-top"><strong>S-11</strong><em>WARNING</em></span>
+          <span>Extreme Heat · Pine Hollow East</span>
+        </button>
+        <button class="preset-btn preset-crit" data-preset="smoke-s03" type="button">
+          <span class="preset-top"><strong>S-03</strong><em>CRITICAL</em></span>
+          <span>Smoke Plume · East Ridge Switchback</span>
+        </button>
+        <button class="preset-btn preset-warn" data-preset="wind-s09" type="button">
+          <span class="preset-top"><strong>S-09</strong><em>WARNING</em></span>
+          <span>Dry Gale · Pine Hollow North</span>
+        </button>
+      </div>
+
+      <div class="sms-box">
+        <label class="sms-label" for="sms-input">RAW SMS PAYLOAD (BRIDGE INPUT)</label>
+        <div class="sms-row">
+          <input
+            id="sms-input"
+            class="sms-input"
+            type="text"
+            value="FG|ALERT|S-07|FIRE|T:48.4|H:11|SMK:428|W:29NE"
+            spellcheck="false"
+            autocomplete="off"
+          />
+          <button class="btn-primary-sm" id="btn-send-sms" type="button">Inject</button>
+        </div>
+        <span class="sms-hint">Android JS Bridge: <code>window.ForestGuard.receiveAlert(payload)</code></span>
+      </div>
+    </div>
+  </div>
+
+  <script src="data.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

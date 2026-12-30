@@ -1,0 +1,7 @@
+PYHTON MODULES
+fastapi
+uvicorn
+pyserial
+firebase-admin
+
+DHT-Sensor-library(in Arduino ide)

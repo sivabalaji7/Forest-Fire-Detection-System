@@ -1,0 +1,46 @@
+# Secrets & Firebase / Credentials
+**/google-services.json
+*serviceAccountKey*.json
+*firebase-adminsdk*.json
+.env
+.env.*
+!.env.example
+*.jks
+*.keystore
+*.pem
+*.key
+
+# Android / Gradle / Android Studio
+.gradle/
+**/.gradle/
+.kotlin/
+**/.kotlin/
+.idea/
+**/.idea/
+build/
+**/build/
+local.properties
+**/local.properties
+*.iml
+*.apk
+*.aab
+captures/
+.externalNativeBuild/
+.cxx/
+
+# Python (backend / alert dispatcher)
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+
+# Hardware / Node
+.pio/
+node_modules/
+
+# OS & Editor files
+.DS_Store
+Thumbs.db
+desktop.ini
+.vscode/
